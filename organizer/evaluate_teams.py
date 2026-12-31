@@ -14,11 +14,11 @@
 已算过的评测点会记录在 <out>/<team>/detail.csv，支持未来 10 点随行情到达后增量续评。
 
 用法示例：
-    # B 阶段：评测 organizer/tars/ 下的全部队伍镜像
+    # B 阶段：评测 organizer/tars/ 下的全部队伍镜像（单卡评测用 --gpus device=0）
     python organizer/evaluate_teams.py --stage b \
         --tars-dir organizer/tars \
         --data /path/to/official_stock_data.csv \
-        --gpus all
+        --gpus device=0
 
     # 先空跑检查将执行的评测点与命令（不需要 docker）
     python organizer/evaluate_teams.py --stage b --tars-dir organizer/tars \
