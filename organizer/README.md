@@ -46,7 +46,7 @@ python organizer/evaluate_teams.py --stage a \
 
 - **断网**：所有容器强制 `--network none`，落实"复现训练和预测时不得联网"；
 - **统一资源与超时**：`--memory`（默认 32g）、`--cpus`（默认 16）、`--train-timeout`（默认 8h）、`--infer-timeout`（默认 300s），超时自动终止；
-- **统一评测点**：历史 10 点由固定 `--seed`（默认 2027）抽取一次，所有队伍评同一组日期，并记录在 `organizer/results/eval_points.json`；
+- **统一评测点且种子不公开**：公开仓库不设默认抽样种子；正式评测首次运行时现场随机生成种子，所有队伍评同一组日期，种子与日期记录在 `organizer/results/eval_points.json` 备查；增量续评时自动复用该种子，不会重新抽点（如需人工指定，可显式传 `--seed`）；
 - **增量续评**：未来 10 点期间行情尚未到达的日期会自动跳过，补数据后重跑同一命令即可只评新增日期（已评结果保存在 `organizer/results/<队伍>/detail.csv`）；
 - **失败隔离**：某支队伍训练失败、超时或输出非法，只标记该队 `status=failed` 并记录原因，不影响其他队伍。
 

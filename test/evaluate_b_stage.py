@@ -58,7 +58,8 @@ def main():
     ap.add_argument('--fut-start', required=True, help='未来评测区间起点')
     ap.add_argument('--fut-end', required=True, help='未来评测区间终点')
     ap.add_argument('--fut-n', type=int, default=10, help='未来评测点数（0 表示取区间内全部交易日）')
-    ap.add_argument('--seed', type=int, default=2027, help='历史抽样随机种子')
+    ap.add_argument('--seed', type=int, default=2027,
+                    help='历史抽样随机种子（仅供选手本地自测复现；官方正式评测使用不公开的随机种子）')
     ap.add_argument('--top-k', type=int, default=config.TOP_K, help='每日选股数量')
     ap.add_argument('--feature-processes', type=int, default=config.FEATURE_PROCESSES)
     ap.add_argument('--out', default=os.path.join(ROOT, 'temp', 'b_stage_detail.csv'), help='明细输出路径')

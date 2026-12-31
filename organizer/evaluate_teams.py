@@ -28,6 +28,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -64,7 +65,9 @@ def parse_args():
     ap.add_argument('--fut-start', default='2027-05-24', help='未来评测区间起点')
     ap.add_argument('--fut-end', default='2027-06-04', help='未来评测区间终点')
     ap.add_argument('--fut-n', type=int, default=10, help='未来评测点数（0 表示区间内全部交易日）')
-    ap.add_argument('--seed', type=int, default=2027, help='历史抽样种子（所有队伍共用同一组日期）')
+    ap.add_argument('--seed', type=int, default=None,
+                    help='历史 10 点抽样种子。不传时：若输出目录已有 eval_points.json 则复用其中记录的种子'
+                         '（保证增量续评点评一致），否则现场随机生成一个未公开种子并记录存档')
 
     # 资源与超时
     ap.add_argument('--train-timeout', type=int, default=8 * 3600, help='训练超时（秒），默认 8 小时')
@@ -148,13 +151,32 @@ def write_truncated_csv(raw_df, date_col, end_date, out_path, start_date=None):
     return len(sub)
 
 
-def build_eval_points(prices, args):
+def resolve_seed(args):
+    """确定历史 10 点抽样种子：显式传入 > 复用已有 eval_points.json > 现场随机生成。
+
+    公开仓库不设默认种子，避免选手提前推算出历史评测点并针对性过拟合。
+    """
+    if args.seed is not None:
+        return int(args.seed), '命令行指定'
+    points_path = os.path.join(args.out_dir, 'eval_points.json')
+    if os.path.exists(points_path):
+        try:
+            with open(points_path, encoding='utf-8') as f:
+                saved = json.load(f)
+            if isinstance(saved, dict) and saved.get('seed') is not None:
+                return int(saved['seed']), f'复用已有记录 ({points_path})'
+        except Exception:
+            pass
+    return secrets.randbelow(1, 2**31 - 1), '现场随机生成（未公开）'
+
+
+def build_eval_points(prices, args, seed):
     """确定评测点列表：A 阶段为单日；B 阶段为历史随机 N 点 + 未来 M 点。"""
     all_days = [pd.Timestamp(d) for d in np.sort(prices['date'].unique())]
     if args.stage == 'a':
         return [('stage_a', pd.Timestamp(args.a_date))]
 
-    rng = np.random.default_rng(args.seed)
+    rng = np.random.default_rng(seed)
     hist_pool = [d for d in all_days if pd.Timestamp(args.hist_start) <= d <= pd.Timestamp(args.hist_end)]
     if args.hist_n and args.hist_n < len(hist_pool):
         hist_days = sorted(rng.choice(hist_pool, size=args.hist_n, replace=False))
@@ -357,11 +379,21 @@ def main():
         raw_df['_dt'] = pd.to_datetime(raw_df['日期'], errors='coerce')
 
     prices = load_price_data(args.data)
-    eval_points = build_eval_points(prices, args)
+    seed, seed_src = (None, '-') if args.stage == 'a' else resolve_seed(args)
+    eval_points = build_eval_points(prices, args, seed)
+    if args.stage == 'b':
+        print(f'历史评测点抽样种子: {seed}（{seed_src}）')
     print(f'待评队伍 {len(tars)} 支，评测点 {len(eval_points)} 个:')
     print('  ' + ', '.join(f'{t}:{d.date()}' for t, d in eval_points))
     with open(os.path.join(args.out_dir, 'eval_points.json'), 'w', encoding='utf-8') as f:
-        json.dump([{'tag': t, 'date': str(d.date())} for t, d in eval_points], f, ensure_ascii=False, indent=2)
+        json.dump({
+            'stage': args.stage,
+            'seed': seed,
+            'seed_source': seed_src,
+            'hist_range': [args.hist_start, args.hist_end],
+            'fut_range': [args.fut_start, args.fut_end],
+            'points': [{'tag': t, 'date': str(d.date())} for t, d in eval_points],
+        }, f, ensure_ascii=False, indent=2)
 
     records = []
     for tar in tars:
