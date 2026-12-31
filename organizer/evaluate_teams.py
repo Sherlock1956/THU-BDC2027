@@ -167,7 +167,7 @@ def resolve_seed(args):
                 return int(saved['seed']), f'复用已有记录 ({points_path})'
         except Exception:
             pass
-    return secrets.randbelow(1, 2**31 - 1), '现场随机生成（未公开）'
+    return secrets.randbelow(2**31 - 1) + 1, '现场随机生成（未公开）'
 
 
 def build_eval_points(prices, args, seed):
