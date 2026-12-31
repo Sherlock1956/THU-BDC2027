@@ -340,8 +340,11 @@ def build_feature_table(df, n_processes=1):
             parts = pool.map(engineer_single_stock, groups, chunksize=max(1, len(groups) // (n_processes * 4)))
     else:
         parts = [engineer_single_stock(g) for g in groups]
-    out = pd.concat(parts, ignore_index=True)
+    del groups
+    out = pd.concat(parts, ignore_index=True, copy=False)
+    del parts
     out['date'] = pd.to_datetime(out['date'])
+    # 必须固定行顺序：LightGBM 的 bagging 按行号抽样，行序变化会改变训练结果
     return out.sort_values(['date', 'symbol']).reset_index(drop=True)
 
 

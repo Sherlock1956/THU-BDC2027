@@ -14,6 +14,7 @@
     python code/src/train.py --data data/train.csv --model-dir model
 """
 import argparse
+import gc
 import json
 import multiprocessing as mp
 import os
@@ -55,7 +56,8 @@ def main():
     if args.train_end:
         df = df[df['date'] <= pd.Timestamp(args.train_end)].reset_index(drop=True)
     data_start, data_end = df['date'].min(), df['date'].max()
-    print(f'      股票数 {df["symbol"].nunique()}，行数 {len(df):,}，区间 {data_start.date()} ~ {data_end.date()}')
+    num_stocks = int(df['symbol'].nunique())
+    print(f'      股票数 {num_stocks}，行数 {len(df):,}，区间 {data_start.date()} ~ {data_end.date()}')
 
     # 动态滚动训练窗口：以数据最后一天为终点往前推 train_months 个月
     if args.train_start:
@@ -71,19 +73,29 @@ def main():
 
     print('[4/5] 构建超额收益标签（T+1 开盘 → T+5 开盘）...')
     labels = build_label_table(df, horizon=config.HOLD_HORIZON)
-    feat = feat.merge(labels, on=['symbol', 'date'], how='left')
+    del df
+    feat = feat.merge(labels, on=['symbol', 'date'], how='left', copy=False)
+    del labels
     # 超额收益：减去当日全截面均值，剔除大盘涨跌（beta），只学截面相对强弱
-    feat['label'] = feat['label'] - feat.groupby('date')['label'].transform('mean')
+    feat['label'] = (feat['label'] - feat.groupby('date')['label'].transform('mean')).astype(np.float32)
 
-    train_df = feat[(feat['date'] >= window_start) & (feat['date'] <= data_end)].dropna(subset=['label'])
+    train_mask = (feat['date'] >= window_start) & (feat['date'] <= data_end) & feat['label'].notna()
+    train_df = feat.loc[train_mask]
     train_days = np.sort(train_df['date'].unique())
     if len(train_days) <= config.EARLY_STOP_DAYS + 5:
         raise ValueError(f'有效训练交易日仅 {len(train_days)} 天，不足以划分早停验证集')
     es_start = train_days[-config.EARLY_STOP_DAYS]
-    tr = train_df[train_df['date'] < es_start]
-    es = train_df[train_df['date'] >= es_start]
-    print(f'      训练样本 {len(tr):,} 行（{len(train_days) - config.EARLY_STOP_DAYS} 天），'
-          f'早停验证 {len(es):,} 行（{config.EARLY_STOP_DAYS} 天，自 {pd.Timestamp(es_start).date()} 起）')
+    is_es = (train_df['date'] >= es_start).values
+    # 只把训练真正用到的列拷出来，随后立即释放全量特征表，显著降低全 A 股峰值内存
+    X_tr = train_df.loc[~is_es, feature_cols].to_numpy(dtype=np.float32, copy=True)
+    y_tr = train_df.loc[~is_es, 'label'].to_numpy(dtype=np.float32, copy=True)
+    X_es = train_df.loc[is_es, feature_cols].to_numpy(dtype=np.float32, copy=True)
+    y_es = train_df.loc[is_es, 'label'].to_numpy(dtype=np.float32, copy=True)
+    n_tr, n_es = len(X_tr), len(X_es)
+    del train_df, feat
+    gc.collect()
+    print(f'      训练样本 {n_tr:,} 行（{len(train_days) - config.EARLY_STOP_DAYS} 天），'
+          f'早停验证 {n_es:,} 行（{config.EARLY_STOP_DAYS} 天，自 {pd.Timestamp(es_start).date()} 起）')
 
     print(f'[5/5] 训练 LightGBM（seed={args.seed}）...')
     import lightgbm as lgb
@@ -93,8 +105,8 @@ def main():
         'seed': args.seed,
         'num_threads': args.num_threads,
     })
-    dtrain = lgb.Dataset(tr[feature_cols], label=tr['label'].values, feature_name=feature_cols)
-    dval = lgb.Dataset(es[feature_cols], label=es['label'].values, reference=dtrain)
+    dtrain = lgb.Dataset(X_tr, label=y_tr, feature_name=feature_cols, free_raw_data=True)
+    dval = lgb.Dataset(X_es, label=y_es, reference=dtrain, free_raw_data=True)
     model = lgb.train(
         params,
         dtrain,
@@ -103,6 +115,8 @@ def main():
         valid_names=['val'],
         callbacks=[lgb.early_stopping(config.EARLY_STOP_ROUNDS, verbose=True), lgb.log_evaluation(50)],
     )
+    del X_tr, y_tr, X_es, y_es, dtrain, dval
+    gc.collect()
 
     model_path = os.path.join(args.model_dir, os.path.basename(config.MODEL_PATH))
     model.save_model(model_path, num_iteration=model.best_iteration)
@@ -125,9 +139,9 @@ def main():
         'train_months': args.train_months,
         'train_window': [str(window_start.date()), str(data_end.date())],
         'data_range': [str(data_start.date()), str(data_end.date())],
-        'num_stocks': int(df['symbol'].nunique()),
-        'train_rows': int(len(tr)),
-        'val_rows': int(len(es)),
+        'num_stocks': int(num_stocks),
+        'train_rows': int(n_tr),
+        'val_rows': int(n_es),
         'top_k': config.TOP_K,
         'weight_per_stock': config.WEIGHT_PER_STOCK,
         'elapsed_sec': round(time.time() - t0, 1),

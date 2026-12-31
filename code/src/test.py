@@ -9,6 +9,7 @@
     python code/src/test.py --data data/train.csv --output output/result.csv
 """
 import argparse
+import gc
 import json
 import multiprocessing as mp
 import os
@@ -88,6 +89,8 @@ def main():
     print(f'[2/4] 特征工程（{args.feature_processes} 进程）...')
     feat = build_feature_table(df, n_processes=args.feature_processes)
     day_feat = feat[feat['date'] == decision_date].copy()
+    del feat, df
+    gc.collect()
     if day_feat.empty:
         raise ValueError(f'决策日 {decision_date.date()} 没有可打分的股票')
     missing = [c for c in feature_cols if c not in day_feat.columns]

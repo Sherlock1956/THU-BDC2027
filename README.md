@@ -215,7 +215,8 @@ python test/evaluate_b_stage.py --data data/stock_data.csv \
 |-- model                       # 训练产物（Docker 内）
 |-- output                      # 挂载目录：result.csv
 |-- temp                        # 挂载目录：中间结果
-|-- test                        # 本地自测与 B 阶段模拟评测脚本
+|-- test                        # 选手本地自测与 B 阶段模拟评测脚本
+|-- organizer                   # 赛事方批量评测工具（多队伍 Docker 统一重训 + 20 点排名）
 |-- get_stock_data_tushare.py   # Tushare 数据拉取脚本
 |-- Dockerfile
 |-- docker-compose.yml

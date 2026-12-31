@@ -10,3 +10,4 @@ output/*.csv
 temp/*
 test/tars/
 test/results_output/
+organizer/

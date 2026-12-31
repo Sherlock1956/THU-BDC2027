@@ -22,6 +22,8 @@ temp/*
 !temp/.gitkeep
 test/tars/
 test/results_output/
+organizer/tars/*.tar
+organizer/results/
 *.tar
 *.zip
 *.log
