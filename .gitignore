@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+*.egg-info
+.venv
+
+# 系统与编辑器
+.DS_Store
+.vscode
+.idea
+
+# 数据与运行产物（不入库）
+data/*.csv
+!data/result_example.csv
+model/*.txt
+model/*.json
+model/*.csv
+output/*.csv
+temp/*
+!temp/.gitkeep
+test/tars/
+test/results_output/
+*.tar
+*.zip
+*.log

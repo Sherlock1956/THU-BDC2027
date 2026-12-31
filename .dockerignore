@@ -1,0 +1,12 @@
+__pycache__
+*.pyc
+.git
+.venv
+.vscode
+.idea
+.DS_Store
+data/*.csv
+output/*.csv
+temp/*
+test/tars/
+test/results_output/

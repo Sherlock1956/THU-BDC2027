@@ -1,0 +1,26 @@
+services:
+  app:
+    image: bdc2027:latest
+    pull_policy: never
+    working_dir: /app
+    volumes:
+      - ./data:/app/data
+      - ./output:/app/output
+      - ./temp:/app/temp
+    # 一键运行：init -> train -> test，结束后容器自动退出，结果在 ./output/result.csv
+    command: /bin/bash /app/run.sh
+    # 如需在 RTX 3090 服务器上使用 GPU，取消以下注释（需已安装 nvidia-container-toolkit）：
+    # runtime: nvidia
+    # environment:
+    #   - NVIDIA_VISIBLE_DEVICES=all
+    #   - NVIDIA_DRIVER_CAPABILITIES=all
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    mem_limit: 32g
+    memswap_limit: 32g
+    cpus: 16.0
