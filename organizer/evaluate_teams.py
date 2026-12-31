@@ -72,9 +72,9 @@ def parse_args():
     # 资源与超时
     ap.add_argument('--train-timeout', type=int, default=8 * 3600, help='训练超时（秒），默认 8 小时')
     ap.add_argument('--infer-timeout', type=int, default=300, help='单点推理超时（秒），默认 5 分钟')
-    ap.add_argument('--memory', default='32g', help='容器内存上限')
+    ap.add_argument('--memory', default='24g', help='容器内存上限（与代码规范一致，默认 24g）')
     ap.add_argument('--cpus', default='16', help='容器 CPU 上限')
-    ap.add_argument('--gpus', default=None, help="可选：传给 docker --gpus 的值，如 'all' 或 'device=0'")
+    ap.add_argument('--gpus', default=None, help="可选：传给 docker --gpus 的值，单卡评测建议 'device=0'")
 
     ap.add_argument('--keep-images', action='store_true', help='评测结束后保留临时镜像（默认删除）')
     ap.add_argument('--dry-run', action='store_true', help='只打印评测点与将执行的命令，不实际调用 docker')
