@@ -18,7 +18,7 @@ REQUIRED_TUSHARE_COLS = {'tradedate', 'symbol', 'open', 'high', 'low', 'close', 
 REQUIRED_LEGACY_COLS = {'股票代码', '日期', '开盘', '收盘', '最高', '最低', '成交量'}
 
 # 统一后的内部列名（全部价格为后复权口径）
-INTERNAL_COLS = ['symbol', 'date', 'open', 'high', 'low', 'close', 'volume', 'amount', 'vwap', 'raw_close', 'symbol_full']
+INTERNAL_COLS = ['symbol', 'date', 'open', 'high', 'low', 'close', 'volume', 'amount', 'vwap']
 
 
 def strip_symbol(code):
@@ -48,12 +48,11 @@ def load_price_data(path):
 
     返回列：
         symbol      6 位股票代码（如 '600372'）
-        symbol_full 原始代码（如 '600372.SH'）
         date        交易日（datetime64）
         open/high/low/close  后复权价格
         volume      成交量（原样保留，特征中只用相对量）
+        amount      成交额（原样保留）
         vwap        后复权成交均价
-        raw_close   未复权收盘价（用于计算真实涨跌幅/一字涨停判断）
     """
     if not os.path.exists(path):
         raise FileNotFoundError(f'找不到数据文件: {path}')
@@ -63,8 +62,7 @@ def load_price_data(path):
 
     if REQUIRED_TUSHARE_COLS.issubset(cols):
         out = pd.DataFrame()
-        out['symbol_full'] = df['symbol'].astype(str).str.strip()
-        out['symbol'] = out['symbol_full'].map(strip_symbol)
+        out['symbol'] = df['symbol'].astype(str).str.strip().map(strip_symbol)
         out['date'] = _parse_dates(df['tradedate'])
         raw_open = pd.to_numeric(df['open'], errors='coerce')
         raw_high = pd.to_numeric(df['high'], errors='coerce')
@@ -91,12 +89,10 @@ def load_price_data(path):
         # vwap(未复权, 元/股) = amount * 1000 / (volume * 100) = amount * 10 / volume
         vwap_raw = amount * 10.0 / volume.replace(0, np.nan)
         out['vwap'] = (vwap_raw * factor).fillna(out['close'])
-        out['raw_close'] = raw_close
 
     elif REQUIRED_LEGACY_COLS.issubset(cols):
         out = pd.DataFrame()
-        out['symbol_full'] = df['股票代码'].map(strip_symbol)
-        out['symbol'] = out['symbol_full']
+        out['symbol'] = df['股票代码'].map(strip_symbol)
         out['date'] = _parse_dates(df['日期'])
         out['open'] = pd.to_numeric(df['开盘'], errors='coerce')
         out['high'] = pd.to_numeric(df['最高'], errors='coerce')
@@ -108,7 +104,6 @@ def load_price_data(path):
         # baostock: amount 单位元，volume 单位股
         vwap = amount / out['volume'].replace(0, np.nan)
         out['vwap'] = vwap.fillna(out['close'])
-        out['raw_close'] = out['close']
     else:
         raise ValueError(
             f'无法识别的数据格式: {path}，列名为 {sorted(cols)}。'
